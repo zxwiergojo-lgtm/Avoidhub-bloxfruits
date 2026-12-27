@@ -1,0 +1,415 @@
+-- AVOID HUB - Pure Dark-Black Standalone Key System (Single Script)
+-- Note: Standalone client scripts cannot enforce tamper-proof server validation,
+-- cross-session single-use state, or cryptographic expiry without a backend.
+
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local GuiService = game:GetService("GuiService")
+local HttpService = game:GetService("HttpService")
+
+local LOCAL_PLAYER = Players.LocalPlayer
+local PARENT_CONTAINER = (gethui and gethui()) or LOCAL_PLAYER:WaitForChild("PlayerGui")
+
+local GET_KEY_URL = "https://sites.google.com/view/avoid-hub-keysystem/full-page-embed"
+local LOADER_URL = "https://pastebin.com/raw/12iJ6EWk"
+local OPTIONAL_API_ENDPOINT = "" -- Optional JSON API: { valid, expired, used }
+
+local KEY_LENGTH = 8
+local MAX_ATTEMPTS = 3
+local COOLDOWN_SECONDS = 30
+local DEFAULT_EXPIRY_UNIX = 1893456000 -- 2030-01-01 UTC placeholder
+
+local RAW_VALID_KEYS = [[
+AB7C4D9E, FG2H8J5K, LM3N6P1Q, QR8S2T5U, VW4X7Y1Z, CD5E9F2G, HI6J3K8L, MN1P4Q7R, ST9U5V2W, XY3Z6A8B, EF4G1H7J, KL8M2N5P, QR6S9T3U, GH2J7K4L, NP5Q8R1S, TU3V6W9X, ZA7B2C5D, BC4D8E1F, DE6F2G9H, JK5L3M7N, OP8Q1R4S, UV2W6X9Y, ZA3B5C7D, EF9G4H2J, KL1M8N6P, QR5S7T3U, VW9X2Y4Z, AB3C6D8E, FG7H1J5K, LM4N9P2Q, RS6T3U8V, WX1Y5Z7A, BC9D2E4F, GH5J8K1L, MN7P3Q6R, ST2U9V4W, XY6Z1A5B, CD8E4F7G, HI3J6K9L,
+AJ4B7C2D, BK8C3D5E, CL1D6E9F, DM5E2F8G, EN7F4G1H, FO3G9H6J, GP6H1J4K, HQ2J8K5L, IR9K3L7M, JS4L6M2N, KT7M1N8P, LU5N9P3Q, MV2P4Q7R, NW8Q6R1S, OX3R5S9T, PY6S2T4U, QZ1T7U8V, RA5U3V6W, SB9V4W2X, TC2W8X5Y, UD7X1Y3Z, VE4Y6Z9A, WF8Z2A5B, XG3A7B1C, YH6B4C8D, ZJ1C9D2E,
+AK5D3E7F, BL9E1F4G, CM2F8G6H, DN6G4H9J, EO1H7J3K, FP4J2K8L, GQ8K5L1M, HR3L6M9N, IS7M2N4P, JT2N9P5Q, KU6P1Q8R, LV9Q4R3S, MW4R7S2T, NX1S8T6U, OY5T3U9V, PZ8U6V1W,
+QA3V9W4X, RB7W2X5Y, SC1X6Y8Z, TD5Y3Z7A, UE9Z4A2B, VF2A8B6C, WG6B1C9D, XH4C7D2E, YJ8D5E1F, ZK3E9F4G,
+AL6F2G8H, BM1G7H3J, CN5H9J4K, DO8J6K1L, EP3K7L2M, FQ7L4M9N, GR2M8N5P, HS6N1P3Q, IT9P4Q7R, JU4Q7R2S, KV8R5S1T, LW3S9T6U,
+MX7T2U4V, NY1U8V5W, OZ5V3W9X, PA9W4X2Y, QB2X8Y6Z, RC6Y1Z3A, SD4Z7A2B, TE8A5B1C, UF3B9C4D, VG7C2D8E,
+WH2D6E1F, XJ6E3F9G, YK1F7G4H, ZL5G8H2J, AM9H4J6K, BN3J7K1L, CO7K2L5M, DP2L8M6N, EQ6M1N3P, FR9N4P7Q,
+GS4P7Q2R, HT8Q5R1S, IU3R9S6T, JV7S2T4U, KW1T8U5V, LX5U3V9W, MY9V4W2X, NZ3W7X1Y, OA7X2Y5Z, PB2Y8Z6A,
+QC6Z1A3B, RD9A4B7C, SE4B7C2D, TF8C5D1E, UG3D9E6F, VH7E2F4G, WJ1F8G5H, XK5G3H9J, YL9H4J2K, ZM3J7K1L,
+AN7K2L5M, BO2L8M6N, CP6M1N3P, DQ9N4P7Q, ER4P7Q2R, FS8Q5R1S, GT3R9S6T, HU7S2T4U, IV1T8U5V, JW5U3V9W,
+KX9V4W2X, LY3W7X1Y, MZ7X2Y5Z, NA2Y8Z6A, OB6Z1A3B, PC9A4B7C, QD4B7C2D, RE8C5D1E, SF3D9E6F, TG7E2F4G,
+UH1F8G5H, VJ5G3H9J, WK9H4J2K, XL3J7K1L, YM7K2L5M, ZN2L8M6N, AO6M1N3P, BP9N4P7Q, CQ4P7Q2R, DR8Q5R1S,
+ES3R9S6T, FT7S2T4U, GU1T8U5V, HV5U3V9W, IW9V4W2X, JX3W7X1Y, KY7X2Y5Z, LZ2Y8Z6A, MA6Z1A3B, NB9A4B7C,
+OC4B7C2D, PD8C5D1E, QE3D9E6F, RF7E2F4G, SG1F8G5H, TH5G3H9J, UJ9H4J2K, VK3J7K1L, WL7K2L5M, XM2L8M6N,
+YN6M1N3P, ZO9N4P7Q, AP4P7Q2R, BQ8Q5R1S, CR3R9S6T, DS7S2T4U, ET1T8U5V, FU5U3V9W, GV9V4W2X, HW3W7X1Y,
+IX7X2Y5Z, JY2Y8Z6A, KZ6Z1A3B, LA9A4B7C, MB4B7C2D, NC8C5D1E, OD3D9E6F, PE7E2F4G, QF1F8G5H, RG5G3H9J,
+SH9H4J2K, TJ3J7K1L, UK7K2L5M, VL2L8M6N, WM6M1N3P, XN9N4P7Q, YO4P7Q2R, ZP8Q5R1S, AQ3R9S6T, BR7S2T4U,
+CS1T8U5V, DT5U3V9W, EU9V4W2X, FV3W7X1Y, GW7X2Y5Z, HX2Y8Z6A, IY6Z1A3B, JZ9A4B7C, KA4B7C2D, LB8C5D1E,
+MC3D9E6F, ND7E2F4G, OE1F8G5H, PF5G3H9J, QG9H4J2K, RH3J7K1L, SI7K2L5M, TJ2L8M6N, UK6M1N3P, VL9N4P7Q,
+WM4P7Q2R, XN8Q5R1S, YO3R9S6T, ZP7S2T4U, AQ1T8U5V, BR5U3V9W, CS9V4W2X, DT3W7X1Y, EU7X2Y5Z, FV2Y8Z6A,
+GW6Z1A3B, HX9A4B7C, IY4B7C2D, JZ8C5D1E, KA3D9E6F, LB7E2F4G, MC1F8G5H, ND5G3H9J, OE9H4J2K, PF3J7K1L,
+QG7K2L5M, RH2L8M6N, SI6M1N3P, TJ9N4P7Q, UK4P7Q2R, VL8Q5R1S, WM3R9S6T, XN7S2T4U, YO1T8U5V, ZP5U3V9W,
+AQ9V4W2X, BR3W7X1Y, CS7X2Y5Z, DT2Y8Z6A, EU6Z1A3B, FV9A4B7C, GW4B7C2D, HX8C5D1E, IY3D9E6F, JZ7E2F4G,
+KA1F8G5H, LB5G3H9J, MC9H4J2K, ND3J7K1L, OE7K2L5M, PF2L8M6N, QG6M1N3P, RH9N4P7Q, SI4P7Q2R, TJ8Q5R1S,
+UK3R9S6T, VL7S2T4U, WM1T8U5V, XN5U3V9W, YO9V4W2X, ZP3W7X1Y, AQ7X2Y5Z, BR2Y8Z6A, CS6Z1A3B, DT9A4B7C,
+EU4B7C2D, FV8C5D1E, GW3D9E6F, HX7E2F4G, IY1F8G5H, JZ5G3H9J, KA9H4J2K, LB3J7K1L, MC7K2L5M, ND2L8M6N,
+OE6M1N3P, PF9N4P7Q, QG4P7Q2R, RH8Q5R1S, SI3R9S6T, TJ7S2T4U, UK1T8U5V, VL5U3V9W, WM9V4W2X, XN3W7X1Y,
+YO7X2Y5Z, ZP2Y8Z6A, AQ6Z1A3B, BR9A4B7C, CS4B7C2D, DT8C5D1E, EU3D9E6F, FV7E2F4G, GW1F8G5H, HX5G3H9J,
+IY9H4J2K, JZ3J7K1L, KA7K2L5M, LB2L8M6N, MC6M1N3P, ND9N4P7Q, OE4P7Q2R, PF8Q5R1S, QG3R9S6T, RH7S2T4U,
+SI1T8U5V, TJ5U3V9W, UK9V4W2X, VL3W7X1Y, WM7X2Y5Z, XN2Y8Z6A, YO6Z1A3B, ZP9A4B7C, AQ4B7C2D, BR8C5D1E,
+CS3D9E6F, DT7E2F4G, EU1F8G5H, FV5G3H9J, GW9H4J2K, HX3J7K1L, IY7K2L5M, JZ2L8M6N, KA6M1N3P, LB9N4P7Q,
+MC4P7Q2R, ND8Q5R1S, OE3R9S6T, PF7S2T4U, QG1T8U5V, RH5U3V9W, SI9V4W2X, TJ3W7X1Y, UK7X2Y5Z, VL2Y8Z6A,
+WM6Z1A3B, XN9A4B7C, YO4B7C2D, ZP8C5D1E, AQ3D9E6F, BR7E2F4G, CS1F8G5H, DT5G3H9J, EU9H4J2K, FV3J7K1L,
+GW7K2L5M, HX2L8M6N, IY6M1N3P, JZ9N4P7Q, KA4P7Q2R, LB8Q5R1S, MC3R9S6T, ND7S2T4U, OE1T8U5V, PF5U3V9W,
+QG9V4W2X, RH3W7X1Y, SI7X2Y5Z, TJ2Y8Z6A, UK6Z1A3B, VL9A4B7C, WM4B7C2D, XN8C5D1E, YO3D9E6F, ZP7E2F4G
+]]
+
+local VALID_KEYS = {}
+for token in string.gmatch(RAW_VALID_KEYS, "[A-Za-z0-9]+") do
+	local upper = string.upper(token)
+	if #upper == KEY_LENGTH then
+		VALID_KEYS[upper] = true
+	end
+end
+
+local usedSessionKeys = {}
+local failedAttempts = 0
+local cooldownUntil = 0
+local isVerifying = false
+
+if PARENT_CONTAINER:FindFirstChild("AvoidHubKeySystem") then
+	PARENT_CONTAINER.AvoidHubKeySystem:Destroy()
+end
+
+-- Strictly pure black / dark charcoal palette (zero red, zero yellow/amber)
+local C = {
+	Bg = Color3.fromRGB(0, 0, 0),
+	Panel = Color3.fromRGB(8, 8, 9),
+	Header = Color3.fromRGB(14, 14, 16),
+	Input = Color3.fromRGB(11, 11, 13),
+	Button = Color3.fromRGB(18, 18, 21),
+	ButtonHover = Color3.fromRGB(28, 28, 33),
+	Border = Color3.fromRGB(36, 36, 42),
+	BorderBright = Color3.fromRGB(95, 95, 108),
+	Text = Color3.fromRGB(238, 238, 242),
+	Muted = Color3.fromRGB(142, 142, 152),
+	Ok = Color3.fromRGB(210, 210, 218),
+}
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "AvoidHubKeySystem"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.Parent = PARENT_CONTAINER
+
+local backdrop = Instance.new("Frame")
+backdrop.Size = UDim2.fromScale(1, 1)
+backdrop.BackgroundColor3 = C.Bg
+backdrop.BackgroundTransparency = 0.4
+backdrop.Parent = gui
+
+local card = Instance.new("Frame")
+card.Name = "Panel"
+card.AnchorPoint = Vector2.new(0.5, 0.5)
+card.Position = UDim2.fromScale(0.5, 0.5)
+card.Size = UDim2.fromOffset(460, 292)
+card.BackgroundColor3 = C.Panel
+card.BackgroundTransparency = 1
+card.Parent = backdrop
+
+Instance.new("UICorner", card).CornerRadius = UDim.new(0, 12)
+local cardStroke = Instance.new("UIStroke")
+cardStroke.Color = C.Border
+cardStroke.Thickness = 1.25
+cardStroke.Parent = card
+
+local function fitCard()
+	local cam = workspace.CurrentCamera
+	local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
+	local w = math.clamp(vp.X - 28, 290, 460)
+	local h = math.clamp(vp.Y - 28, 250, 292)
+	card.Size = UDim2.fromOffset(w, h)
+end
+fitCard()
+if workspace.CurrentCamera then
+	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fitCard)
+end
+
+local header = Instance.new("Frame")
+header.Size = UDim2.new(1, 0, 0, 56)
+header.BackgroundColor3 = C.Header
+header.BorderSizePixel = 0
+header.Parent = card
+Instance.new("UICorner", header).CornerRadius = UDim.new(0, 12)
+
+local title = Instance.new("TextLabel")
+title.Position = UDim2.fromOffset(16, 8)
+title.Size = UDim2.new(1, -32, 0, 22)
+title.BackgroundTransparency = 1
+title.Font = Enum.Font.GothamBold
+title.TextSize = 18
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.TextColor3 = C.Text
+title.Text = "AVOID HUB"
+title.Parent = header
+
+local subtitle = Instance.new("TextLabel")
+subtitle.Position = UDim2.fromOffset(16, 30)
+subtitle.Size = UDim2.new(1, -32, 0, 18)
+subtitle.BackgroundTransparency = 1
+subtitle.Font = Enum.Font.GothamMedium
+subtitle.TextSize = 12
+subtitle.TextXAlignment = Enum.TextXAlignment.Left
+subtitle.TextColor3 = C.Muted
+subtitle.Text = "KEY SYSTEM  •  8-CHAR VERIFICATION"
+subtitle.Parent = header
+
+local inputHolder = Instance.new("Frame")
+inputHolder.Position = UDim2.new(0, 16, 0, 72)
+inputHolder.Size = UDim2.new(1, -32, 0, 46)
+inputHolder.BackgroundColor3 = C.Input
+inputHolder.Parent = card
+Instance.new("UICorner", inputHolder).CornerRadius = UDim.new(0, 9)
+local inputStroke = Instance.new("UIStroke")
+inputStroke.Color = C.Border
+inputStroke.Thickness = 1
+inputStroke.Parent = inputHolder
+
+local keyInput = Instance.new("TextBox")
+keyInput.Position = UDim2.fromOffset(12, 0)
+keyInput.Size = UDim2.new(1, -24, 1, 0)
+keyInput.BackgroundTransparency = 1
+keyInput.Font = Enum.Font.RobotoMono
+keyInput.TextSize = 16
+keyInput.PlaceholderText = "Enter Key XXXXXXXX..."
+keyInput.PlaceholderColor3 = C.Muted
+keyInput.TextColor3 = C.Text
+keyInput.ClearTextOnFocus = false
+keyInput.Text = ""
+keyInput.Parent = inputHolder
+
+local statusBanner = Instance.new("TextLabel")
+statusBanner.Position = UDim2.new(0, 16, 0, 128)
+statusBanner.Size = UDim2.new(1, -32, 0, 40)
+statusBanner.BackgroundColor3 = C.Header
+statusBanner.Font = Enum.Font.GothamMedium
+statusBanner.TextSize = 13
+statusBanner.TextWrapped = true
+statusBanner.TextColor3 = C.Muted
+statusBanner.Text = "Enter an 8-character key to unlock AVOID HUB."
+statusBanner.Parent = card
+Instance.new("UICorner", statusBanner).CornerRadius = UDim.new(0, 8)
+local statusStroke = Instance.new("UIStroke")
+statusStroke.Color = C.Border
+statusStroke.Thickness = 1
+statusStroke.Parent = statusBanner
+
+local buttonsFrame = Instance.new("Frame")
+buttonsFrame.Position = UDim2.new(0, 16, 0, 180)
+buttonsFrame.Size = UDim2.new(1, -32, 0, 94)
+buttonsFrame.BackgroundTransparency = 1
+buttonsFrame.Parent = card
+
+local grid = Instance.new("UIGridLayout")
+grid.CellSize = UDim2.new(0.485, 0, 0, 42)
+grid.CellPadding = UDim2.fromOffset(10, 10)
+grid.FillDirectionMaxCells = 2
+grid.Parent = buttonsFrame
+
+local function makeButton(labelText)
+	local btn = Instance.new("TextButton")
+	btn.BackgroundColor3 = C.Button
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = 13
+	btn.TextColor3 = C.Text
+	btn.Text = labelText
+	btn.AutoButtonColor = false
+	btn.Parent = buttonsFrame
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
+	local s = Instance.new("UIStroke")
+	s.Color = C.Border
+	s.Thickness = 1
+	s.Parent = btn
+
+	btn.MouseEnter:Connect(function()
+		TweenService:Create(btn, TweenInfo.new(0.12), { BackgroundColor3 = C.ButtonHover }):Play()
+		TweenService:Create(s, TweenInfo.new(0.12), { Color = C.BorderBright }):Play()
+	end)
+	btn.MouseLeave:Connect(function()
+		TweenService:Create(btn, TweenInfo.new(0.12), { BackgroundColor3 = C.Button }):Play()
+		TweenService:Create(s, TweenInfo.new(0.12), { Color = C.Border }):Play()
+	end)
+	return btn
+end
+
+local checkKeyBtn = makeButton("CHECK KEY")
+local getKeyBtn = makeButton("GET KEY")
+local pasteKeyBtn = makeButton("PASTE KEY")
+local copyKeyBtn = makeButton("COPY KEY")
+
+local basePos = card.Position
+
+local function setBanner(text, color)
+	statusBanner.Text = text
+	TweenService:Create(statusBanner, TweenInfo.new(0.14), { TextColor3 = color }):Play()
+	TweenService:Create(statusStroke, TweenInfo.new(0.14), { Color = color }):Play()
+end
+
+local function animateFeedback(shake)
+	TweenService:Create(cardStroke, TweenInfo.new(0.15), { Color = C.BorderBright }):Play()
+	if shake then
+		task.spawn(function()
+			local offsets = { -8, 8, -5, 5, -2, 2, 0 }
+			for _, dx in ipairs(offsets) do
+				card.Position = basePos + UDim2.fromOffset(dx, 0)
+				task.wait(0.03)
+			end
+		end)
+	end
+	task.delay(0.85, function()
+		if card and card.Parent then
+			TweenService:Create(cardStroke, TweenInfo.new(0.3), { Color = C.Border }):Play()
+		end
+	end)
+end
+
+keyInput:GetPropertyChangedSignal("Text"):Connect(function()
+	local cleaned = string.upper(string.gsub(keyInput.Text, "[^A-Za-z0-9]", ""))
+	if #cleaned > KEY_LENGTH then
+		cleaned = string.sub(cleaned, 1, KEY_LENGTH)
+	end
+	if keyInput.Text ~= cleaned then
+		keyInput.Text = cleaned
+	end
+end)
+
+getKeyBtn.MouseButton1Click:Connect(function()
+	if setclipboard then
+		pcall(setclipboard, GET_KEY_URL)
+	end
+	pcall(function()
+		GuiService:OpenBrowserWindow(GET_KEY_URL)
+	end)
+	setBanner("Opened Get Key page.", C.Text)
+end)
+
+pasteKeyBtn.MouseButton1Click:Connect(function()
+	if getclipboard then
+		local ok, clip = pcall(getclipboard)
+		if ok and type(clip) == "string" then
+			local cleaned = string.sub(string.upper(string.gsub(clip, "[^A-Za-z0-9]", "")), 1, KEY_LENGTH)
+			keyInput.Text = cleaned
+			setBanner("Pasted key from clipboard.", C.Text)
+			return
+		end
+	end
+	setBanner("Clipboard read not supported here.", C.Muted)
+end)
+
+copyKeyBtn.MouseButton1Click:Connect(function()
+	if keyInput.Text == "" then
+		setBanner("Please enter a key.", C.Muted)
+		return
+	end
+	if setclipboard then
+		pcall(setclipboard, keyInput.Text)
+		setBanner("Key copied to clipboard.", C.Ok)
+	else
+		setBanner("Clipboard write not supported here.", C.Muted)
+	end
+end)
+
+local function verifyKey(key)
+	if OPTIONAL_API_ENDPOINT ~= "" and game.HttpPost then
+		local ok, encoded = pcall(function()
+			return HttpService:JSONEncode({ key = key, playerId = LOCAL_PLAYER.UserId })
+		end)
+		if ok then
+			local reqOk, raw = pcall(function()
+				return game:HttpPost(OPTIONAL_API_ENDPOINT, encoded, "application/json")
+			end)
+			if reqOk and type(raw) == "string" then
+				local decOk, data = pcall(function()
+					return HttpService:JSONDecode(raw)
+				end)
+				if decOk and type(data) == "table" then
+					return data.valid == true, data.expired == true, data.used == true
+				end
+			end
+		end
+		return false, false, false
+	end
+
+	if os.time() > DEFAULT_EXPIRY_UNIX then
+		return false, true, false
+	end
+	if usedSessionKeys[key] then
+		return false, false, true
+	end
+	if VALID_KEYS[key] then
+		usedSessionKeys[key] = true
+		return true, false, false
+	end
+	return false, false, false
+end
+
+checkKeyBtn.MouseButton1Click:Connect(function()
+	if isVerifying then return end
+
+	if os.clock() < cooldownUntil then
+		setBanner("Too many attempts. Please try again later.", C.Text)
+		animateFeedback(true)
+		return
+	end
+
+	local entered = string.upper(string.gsub(keyInput.Text, "^%s*(.-)%s*$", "%1"))
+	if entered == "" then
+		setBanner("Please enter a key.", C.Muted)
+		animateFeedback(true)
+		return
+	end
+	if #entered ~= KEY_LENGTH then
+		setBanner("Key must be 8 characters long.", C.Muted)
+		animateFeedback(true)
+		return
+	end
+
+	isVerifying = true
+	checkKeyBtn.Text = "CHECKING..."
+	local isValid, isExpired, isUsed = verifyKey(entered)
+	isVerifying = false
+	checkKeyBtn.Text = "CHECK KEY"
+
+	if isValid then
+		failedAttempts = 0
+		setBanner("Key Verified Successfully!", C.Ok)
+		animateFeedback(false)
+
+		task.wait(0.8)
+		TweenService:Create(card, TweenInfo.new(0.25), { BackgroundTransparency = 1 }):Play()
+		task.wait(0.25)
+		gui:Destroy()
+
+		if loadstring and game.HttpGet then
+			pcall(function()
+				loadstring(game:HttpGet(LOADER_URL))()
+			end)
+		end
+		return
+	end
+
+	failedAttempts += 1
+	if failedAttempts >= MAX_ATTEMPTS then
+		cooldownUntil = os.clock() + COOLDOWN_SECONDS
+		setBanner("Too many attempts. Please try again later.", C.Text)
+		animateFeedback(true)
+		return
+	end
+
+	if isExpired then
+		setBanner("KEY EXPIRED! Get a new key.", C.Muted)
+	elseif isUsed then
+		setBanner("This key has already been used.", C.Muted)
+	else
+		setBanner("WRONG KEY! Please enter a valid key.", C.Text)
+	end
+	animateFeedback(true)
+end)
+
+TweenService:Create(card, TweenInfo.new(0.3, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+	BackgroundTransparency = 0.05,
+}):Play()
